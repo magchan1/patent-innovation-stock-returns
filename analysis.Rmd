@@ -1,0 +1,1183 @@
+---
+title: "Corporate Innovation and Stock Returns: Is Patent Information Fully Priced?"
+subtitle: "Evidence from U.S. Patent Grants, 2011-2019"
+author: "Group 13"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    number_sections: true
+    fig_caption: true
+    self_contained: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 6.5, fig.height = 3.8, fig.align = "center",
+                      out.width = "90%")
+library(tidyverse)
+library(lubridate)
+library(knitr)
+library(kableExtra)
+library(broom)
+library(lmtest)     
+library(sandwich)
+theme_set(theme_minimal(base_size = 10))
+dir.create("results", showWarnings = FALSE)
+```
+
+```{r, eval=FALSE}
+wrds <-
+DBI::dbConnect(
+RPostgres::Postgres(),
+host = 'wrds-pgdata.wharton.upenn.edu',
+port = 9737,
+sslmode = 'require',
+dbname = 'wrds',
+user = Sys.getenv("WRDS_USER"),
+password = Sys.getenv("WRDS_PASSWORD"))
+```
+
+# Abstract
+
+Taking U.S. patent data from 2011 to 2019 as the research target, this study examines the relationship between the company’s innovation and its stock performance. We combine the WRDS US Patents database (grants 2011--2019), Compustat and CRSP into a sample of 38,210 firm-years (6,752 firms), of which 13,405 firm-years (3,149 firms) hold patents. All three innovation measures positively predict next-year stock performance. A noticeable boost in any of these innovation metrics is linked to a 1.4 to 3.2 percentage increase in market-adjusted stock returns the next year. However, there are several weaknesses showing the relationship is fragile. We conclude that innovation is positively associated with future returns, mainly through R&D intensity and ex-post patent quality, but that we cannot attribute this to mispricing at the grant date. Since the timeframe is relatively short and the results rely heavily on hindsight, these findings show a statistical correlation without proof that innovation directly causes stock prices to rise.
+
+# Introduction
+
+## Research background
+Firms usually invest heavily in innovation to generate value for the future. However, under U.S. GAAP, research and development ("R&D") is expensed when incurred, understating the firm's true value because its "stock of knowledge" is invisible on the balance sheet. As a result, investors looking only at traditional accounting numbers see lower profits and fewer assets than the company actually has (Lev & Sougiannis, 1996). 
+
+Nonetheless, patents can be used as a workaround for investors to value a company, since patents are public, dated, assigned to an owner and followed by citations from later patents, which makes it possible to measure both quantity (i.e., how much a firm innovates) and quality (i.e., how influential its innovations are) (Hall et al, 2005; Kogan et al, 2017).
+
+In an "efficient" stock market, the investors should process the publicly available patent information quickly and accurately so stock prices are immediately adjusted to reflect the innovation's future profit potential. In this case, past patent data cannot be used to predict future stock returns. If the information is complex, slowly diffused or ignored, the market may underreact, and companies with strong patent portfolios will quietly outperform expectations later, earning higher future stock returns (Eberhart et al, 2004; Cohen et al, 2013); Hirshleifer et al, 2013). Whether innovation is usually priced fully, underpriced or priced as risk is therefore an essential question for investors, firms and accounting standard regulators.
+
+## Research Questions
+
+Our central question is:
+
+> **Do firms with more patents, or more influential patents, earn higher future abnormal stock returns, and does the market fully incorporate innovation information when it becomes public?**
+
+We split it into three sub-questions.
+
+1. **Quantity VS quality:** Are the number of subsequent patents citations more informative about future returns than raw patent counts?
+2. **Timing:** Does the stock price rise before, on or after the date a patent is granted and becomes public?
+3. **Robustness and mechanism:** Does the result survive controls for R&D and accruals, differences in patent-to-firm link quality, and citation truncation, and where is it strongest?
+
+## Hypotheses
+
+- **H1 (Quality over quantity):** Innovation quality, measured by citations, predicts future abnormal returns more better than the number of patents.
+- **H2 (Timing):** Influential patents experience a slow upward "drift" in stock price after they are granted. Meanwhile, nothing happens on the application date.
+- **H3 (information environment).** The stock market's underreaction is strongest for small, R&D-heavy companies whose innovation is harder to value, and weakest when the data linking patents to companies is messy.
+
+## Research Contribution
+
+### Theoretical contribution
+
+In the studies we researched, the evidence on innovation and stock returns leaves four gaps, which this study addresses.
+
+i. **Testing Innovation Inputs and Outputs Together** 
+Most of the return-predictability studies looks into innovation inputs, R&D spending (Lev & Sougiannis, 1996; Chan et al, 2001; Eberhart et al, 2004), while the studies on outputs focus on efficiency ratios (Hirshleifer et al, 2013; Cohen et al, 2013) or on firm value rather than returns (Hall et al, 2005). We put patent quantity, patent quality and R&D spending into the same return regression model, so we can see which dimension actually predicts stock returns when controlling for the others.
+
+ii. **Challenging the Idea That Quality Beats Quantity**
+Previous research shows that high-quality patents with more citations are stronger predictors of firm's market value than raw patent counts (Hall et al, 2005), and hence, it is assumed that quality would also better predict future stock returns. We test this assumption directly and find that it is false.
+
+iii. **Fixing "Look-Ahead Bias" in Patent Citations**
+Forward citations are known by investors only years after a grant, so using future citations makes a trading strategy look profitable only because it uses future knowledge of which companies eventually succeeded. To test what an investor could actually know in real time, we replace forward citations with "backward citations", which measures how many past patents the new patent builds upon.
+
+iv. **Checking Market Timing and Stability Over Time**
+Patent grants are known to carry value-relevant information (Kogan et al, 2017), but it is unclear whether the market responds to such information completely at the grant date, or if the effect lasts over time. Thereby, we compare stock reactions on the grant date against the application date, showing that the quantity effect is specific to COVID-affected windows.
+
+### Practical contribution
+The conclusion of this study provides direct practical references for investors, listed companies and regulatory authorities.
+
+i. **Investors**
+R&D intensity is the strongest signal, since it is still significant before COVID-19 and in the early period, and has the largest effect per standard deviation. Raw patent counts are of limited use outside the pandemic years, and the quality signal based on forward citations cannot be substituted because it relies on future information. Investors should, therefore, be cautious of back-tests sorting on forward citations, and should not expect abnormal returns from trading on grant announcements, as we find no reaction or drift around grants. Benchmarks should also be adjusted for size and profitability of firms, given that patent-intensive firms are small, R&D-heavy and unprofitable.
+
+ii. **Listed companies**
+Since grants do not move stock prices on average, managers should not rely on announcing new patents to raise valuation. Investors struggle to value innovative companies because R&D do not show up clearly on standard balance sheets. Hence, companies that spend heavily on R&D have the most to gain by voluntarily disclosing detailed information about their R&D spending and overall patent portfolios, so that the investors can price them fairly.
+
+iii. **Regulatory Authorities and Policymakers**
+Since R&D is expensed, innovation is largely absent from the balance sheet for investors to value a company and therefore, investors may be systematically underpricing innovation. Regulators should consider an enhanced disclosure of R&D and patent information, particularly for small R&D-intensive firms. Moreover, the merge through linking patent databases to stock market tickers is currently messy and causes loss of data so a standardized company IDs on patent filings is recommended.
+
+
+# Literature Review
+
+## Innovation and Firm Value
+Patent, being one of the outputs of the input R&D expenses, offers a concrete way to measure the success of R&D spending. Hall et al. (2005) found out that a firm's market value is more closely related to its influential patent with citations than to its raw patent count, which motivates our report's focus on quality and not only quantity of patents. Kogan et al. (2017) used the stock market's reaction in a short window around patent grants to estimate the value of individual patents and show that these estimates are related to subsequent firm growth and productivity. The result in Kogan et al. (2017) implies that grants give investors important, new financial information. Therefore, we expect some reaction at the grant date, and further investigate whether the market reacts enough or underreacts on that day.
+
+## R&D, Accounting Treatment and Returns
+Given that R&D is expensed under U.S. GAAP rules, earnings and book values understate innovative firms' value. Lev & Sougiannis (1996) adjusted companies' financial statements to treat R&D as an asset and proved that those adjusted numbers accurately reflect stock market value. It stated that R&D-heavy companies' excess returns were caused by R&D's inherently risky nature or because investors are mispricing their stocks. Chan et al. (2001) concluded that intensive R&D spending did not guarantee abnormal returns and stock market out-performance, but that firms with high R&D relative to market value tended to earn higher subsequent returns. This shows that investors sometimes fail to appreciate intangible investments such as R&D. Eberhart et al. (2004) reported the companies' positive long-run abnormal returns following significant increases in R&D, indicating that the investors are slow to realize the payoff from innovation.
+
+## Innovation Output and Mispricing
+Hirshleifer et al. (2013) argued that firms which efficiently convert R&D expenditure into high-impact patents with citations usually earn higher future stock returns because limited investor attention leads to the mispricing of innovative outputs. Cohen et al. (2013) shows that the market ignores the implications of a firm's past innovation track record when valuing future innovation. While these studies motivate our H1 and H3, they rely on older historical data. Hence, this paper utilizes more recent data to conduct a time-sensitive test.
+
+## Anomaly Methodology
+For the statistic test to study stock mispricing, we use the same method of accruals anomaly from our problem sets. Sloan (1996) proved that investors get fooled by non-cash accounting earnings (i.e., "accruals") without realizing their low persistent nature. The standard test sorts firms into deciles, computes subsequent abnormal returns and runs a decile regression comparison. We follow the same method, but add cross-sectional regressions with reference to Fama & MacBeth (1973) and Fama & French (1993). We check if patent variable predicts stock returns across individual companies month by month, and adjust for company size and stock value to ensure that the higher returns are caused by patents but not the company size.
+
+## Measurement Problems
+Raw patent data are messy: assignee names change due to rebrand, merge or acronyms; patents are linked to firms imperfectly due to absence of stock ticker symbols; citation counts are truncated for brand new grants; and the date on which information becomes public is not obvious. Therefore, we will clean the data in the upcoming Session 3.
+
+
+# Data
+
+## Data Sources
+The study uses five datasets from Wharton Research Data Services (WRDS). The first is the WRDS US Patents database, which provides patent-level data. The patent table (uspatents_meta) is joined to the patent-firm link table (uspatents_gvkey_linking), and the key columns are the patent number, grant date, application date, patent type, forward citations, backward citations, the Compustat firm identifier (gvkey) and the link score (wrds_score). The raw file has 1,558,883 patent-firm links for grants from January 2011 to December 2019.
+
+The second is Compustat North America Fundamentals Annual for fiscal years 2010 to 2019, restricted to industrial, standard-format, consolidated and domestic-population records. The year 2010 is included only so that average total assets can be computed for 2011. The key items are total assets, book equity, total liabilities, R&D expense, net income, income before extraordinary items, operating cash flow, shares outstanding, fiscal-year-end price and the SIC code.
+
+The third is the CRSP-Compustat Merged link table (link types LC, LU and LS; primary links C and P), which connects Compustat firms to CRSP stocks through the dates over which each link is valid. 
+
+The fourth and fifth are the CRSP monthly stock file and the CRSP monthly market index (value-weighted return including distributions) for 2011 to 2021, which give the stock returns and market returns for the 12-month abnormal returns. The CRSP daily stock file and daily index (October 2010 to 2021) are downloaded separately and are used only in the event study. 
+
+```{r, eval=FALSE}
+
+dbGetQuery(wrds, "select table_name, column_name from information_schema.columns
+                  where table_schema = 'wrdsapps_patents' order by 1, 2")
+
+# (a) WRDS US Patents
+pat_meta <- wrds %>% tbl(in_schema("wrdsapps_patents", "uspatents_meta"))
+pat_link <- wrds %>% tbl(in_schema("wrdsapps_patents", "uspatents_gvkey_linking"))
+patents <- pat_meta %>%
+  inner_join(pat_link, by = "patnum") %>%
+  select(patnum, grantdate, appldate, ptype, forward_cites, backward_cites,
+         gvkey, wrds_score) %>%
+  collect
+patents %>% saveRDS("patents.rds")
+print(table(patents$ptype, useNA = "ifany"))   
+
+# (b) Compustat annual fundamentals 
+comp <- wrds %>%
+  tbl(in_schema("comp", "funda")) %>%
+  filter(fyear >= 2010, fyear <= 2019,
+         indfmt == "INDL", datafmt == "STD", consol == "C", popsrc == "D") %>%
+  select(gvkey, datadate, fyear, conm, at, ceq, lt, xrd, ni, sale, ibc, oancf,
+         csho, prcc_f, sich) %>%
+  collect
+comp %>% saveRDS("funda.rds")
+
+# (c) CRSP monthly stock file and market index
+msf <- wrds %>%
+  tbl(in_schema("crsp", "msf")) %>%
+  filter(date >= as.Date("2011-01-01"), date <= as.Date("2021-12-31")) %>%
+  select(permno, date, ret) %>%
+  collect
+msf %>% saveRDS("msf.rds")
+
+msi <- wrds %>%
+  tbl(in_schema("crsp", "msi")) %>%
+  filter(date >= as.Date("2011-01-01"), date <= as.Date("2021-12-31")) %>%
+  select(date, vwretd) %>%
+  collect
+msi %>% saveRDS("msi.rds")
+
+# (d) CRSP-Compustat link table
+link.table <- wrds %>%
+  tbl(in_schema("crsp", "ccmxpf_lnkhist")) %>%
+  filter(linktype %in% c("LC", "LU", "LS"), linkprim %in% c("C", "P")) %>%
+  rename(permno = lpermno) %>%
+  select(gvkey, permno, linkdt, linkenddt) %>%
+  collect
+link.table %>% saveRDS("ccm.rds")
+```
+
+
+```{r, eval=FALSE}
+# (e): CRSP daily stock file and index
+pm <- unique(link.table$permno)
+dsf <- wrds %>% tbl(in_schema("crsp", "dsf")) %>%
+  filter(date >= as.Date("2010-10-01"), date <= as.Date("2021-12-31"), permno %in% !!pm) %>%
+  select(permno, date, ret) %>% collect()
+dsi <- wrds %>% tbl(in_schema("crsp", "dsi")) %>%
+  filter(date >= as.Date("2010-10-01"), date <= as.Date("2021-12-31")) %>% select(date, vwretd) %>% collect()
+saveRDS(dsf, "dsf.rds"); saveRDS(dsi, "dsi.rds")
+
+DBI::dbDisconnect(wrds)
+```
+
+```{r, echo=FALSE}
+# Load the saved data
+patents <- readRDS("patents.rds")
+funda   <- readRDS("funda.rds")
+ccm     <- readRDS("ccm.rds")
+msf     <- readRDS("msf.rds")
+msi     <- readRDS("msi.rds")
+
+raw_overview <- tibble(
+  Dataset = c("WRDS US Patents (patent-firm links)", "Compustat funda (firm-years)",
+              "CCM link table (links)", "CRSP msf (stock-months)", "CRSP msi (months)"),
+  Rows = c(nrow(patents), nrow(funda), nrow(ccm), nrow(msf), nrow(msi)),
+  Firms = c(n_distinct(patents$gvkey), n_distinct(funda$gvkey), n_distinct(ccm$gvkey),
+            n_distinct(msf$permno), NA),
+  From = as.character(c(min(as.Date(patents$grantdate), na.rm = TRUE), min(funda$datadate),
+                        min(ccm$linkdt, na.rm = TRUE), min(msf$date), min(msi$date))),
+  To = as.character(c(max(as.Date(patents$grantdate), na.rm = TRUE), max(funda$datadate),
+                      NA, max(msf$date), max(msi$date))))
+raw_overview %>% kable(booktabs = TRUE, caption = "Raw data overview") %>% kable_styling(latex_options = "hold_position")
+```
+
+## Data Cleaning and Merging
+
+### Patent data cleaning
+
+Patents are kept if they have a valid `gvkey`, a patent number and a grant date, if the patent is a utility patent and if the application date is not after the grant date. Patents linked to several firms keep the link with the highest `wrds_score`. Citations are adjusted for age by dividing a patent's forward citations by the mean for its grant year. Forward citations run to the end of the data, so the quality measure uses information which investors did not have at the time, and recent grants are heavily truncated (Table 5).
+
+
+```{r}
+n_pat_raw <- nrow(patents)
+
+#fix formats and drop rows with missing key values
+pat1 <- patents %>%
+  mutate(gvkey = str_pad(as.character(gvkey), 6, pad = "0"),
+         grantdate = as.Date(grantdate)) %>%
+  filter(!is.na(gvkey), !is.na(grantdate), !is.na(patnum))
+n_pat_valid <- nrow(pat1)
+
+# keep utility patents only
+pat2 <- pat1 %>%
+  filter(str_detect(tolower(as.character(ptype)), "util") | as.character(ptype) %in% c("1", "UP"))
+n_pat_utility <- nrow(pat2)
+
+# the application date must not be after the grant date
+pat2 <- pat2 %>%
+  mutate(appldate = as.Date(appldate)) %>%
+  filter(is.na(appldate) | appldate <= grantdate)
+n_pat_dates <- nrow(pat2)
+
+#keep one firm per patent
+patents_clean <- pat2 %>%
+  arrange(patnum, desc(wrds_score)) %>%
+  distinct(patnum, .keep_all = TRUE) %>%
+  mutate(forward_cites = as.numeric(forward_cites),
+         backward_cites = as.numeric(backward_cites),
+         grant_year = year(grantdate))
+n_pat_unique <- nrow(patents_clean)
+
+#adjust citations for age
+patents_clean <- patents_clean %>%
+  group_by(grant_year) %>%
+  mutate(cite_adj  = forward_cites / mean(forward_cites, na.rm = TRUE),
+         cite_rank = percent_rank(forward_cites),
+         bcite_adj = backward_cites / mean(backward_cites, na.rm = TRUE)) %>%
+  ungroup()
+
+#Summary table by grant year
+cites_by_year <- patents_clean %>%
+  group_by(grant_year) %>%
+  summarise(Patents = n(),
+            Firms = n_distinct(gvkey),
+            Mean_cites = mean(forward_cites, na.rm = TRUE),
+            Share_never_cited = mean(forward_cites == 0, na.rm = TRUE))
+```
+
+### Compustat data cleaning
+
+Compustat data are reduced to one row per firm and fiscal year. Average total assets are the mean of the current and the previous year's total assets (the current value if there is no previous year), and accruals are income before extraordinary items minus operating cash flow, divided by average total assets. The sample keeps firm-years with positive assets that end between 2011 and 2019 and that follow a consecutive previous fiscal year, because the previous year-end is used as the start of the fiscal year. This leaves 72,923 firm-years from 12,542 firms.
+
+```{r clean-compustat}
+# Compustat: one row per firm-year, average assets, 12-month window
+n_fy_raw <- nrow(funda)
+
+#fix formats and keep one row per firm-year
+funda_clean <- funda %>%
+  mutate(gvkey = str_pad(as.character(gvkey), 6, pad = "0"),
+         datadate = as.Date(datadate)) %>%
+  arrange(gvkey, datadate) %>%
+  distinct(gvkey, fyear, .keep_all = TRUE)
+
+#average total assets = (this year + last year) / 2
+funda_clean <- funda_clean %>%
+  group_by(gvkey) %>%
+  mutate(lag_at = lag(at), lag_date = lag(datadate), lag_fy = lag(fyear)) %>%
+  ungroup() %>%
+  mutate(avg_at = if_else(is.na(lag_at), at, (at + lag_at) / 2)) %>%
+  mutate(acc = (ibc - oancf) / avg_at)     
+
+#drop firm years with a gap in fyear
+funda_clean <- funda_clean %>%
+  filter(!is.na(at), at > 0, avg_at > 0,
+         datadate >= as.Date("2011-01-01"), datadate <= as.Date("2019-12-31")) %>%
+  mutate(start = if_else(!is.na(lag_fy) & lag_fy == fyear - 1, lag_date, as.Date(NA))) %>%
+  filter(!is.na(start))
+
+n_fy_valid <- nrow(funda_clean)
+```
+
+### Merge patents to Compustat firm-year 
+
+Patent is matched to the fiscal year that contains its grant date, using the firm identifier and a date-range join. This matches 805,467 of the 1,371,778 patents (58.7%). The unmatched 41% belong to firm-years that are not in the Compustat panel, and this loss is not decomposed by reason, so it is reported as a limitation. For each firm-year, the number of patents, the sum of age-adjusted citations, the mean citation rank, the mean backward-citation measure and the mean link score are calculated. Firm-years without patents get zero patents, and missing R&D is set to zero, with an indicator that records where it was missing.
+
+```{r}
+# match each patent to the fiscal year that contains its grant date
+pat_match <- funda_clean %>%
+  select(gvkey, fyear, start, datadate) %>%
+  inner_join(patents_clean %>% select(gvkey, patnum, grantdate, cite_adj, cite_rank, bcite_adj, wrds_score),
+             by = join_by(gvkey, start < grantdate, datadate >= grantdate))
+
+# count patents and add up adjusted citations for each firm-year
+pat_fy <- pat_match %>%
+  group_by(gvkey, fyear) %>%
+  summarise(npat = n(),
+            n_cite_known = sum(!is.na(cite_adj)),
+            cites = sum(cite_adj, na.rm = TRUE),
+            cites_rank = mean(cite_rank, na.rm = TRUE),
+            bcites = mean(bcite_adj, na.rm = TRUE),
+            link_score = mean(wrds_score, na.rm = TRUE)) %>%
+  ungroup() %>%
+  mutate(across(c(cites_rank, bcites, link_score), ~ if_else(is.nan(.x), NA_real_, .x)))
+n_pat_matched <- sum(pat_fy$npat)
+
+firm_year <- funda_clean %>%
+  left_join(pat_fy, by = c("gvkey", "fyear")) %>%
+  mutate(rd_missing = is.na(xrd),
+         npat = replace_na(npat, 0),
+         cites = replace_na(cites, 0),
+         xrd = replace_na(xrd, 0),
+         innovator = npat > 0)
+```
+
+Compustat is merged with CRSP using the link that is valid on the fiscal year-end date (the most recent one if there is more than one). This leaves 43,016 firm-years (59%) from 7,254 firms, and a check confirms that there are no duplicate firm-years.
+
+```{r}
+# Merge Compustat to CRSP
+
+#clean the table
+ccm_clean <- ccm %>%
+  mutate(gvkey = str_pad(as.character(gvkey), 6, pad = "0"),
+         linkdt = as.Date(linkdt),
+         linkenddt = as.Date(linkenddt),
+         linkenddt = replace_na(linkenddt, as.Date("2099-12-31"))) %>%
+  filter(!is.na(permno))
+
+#keep the link that is valid on the fiscal year-end date
+n_fy_before_link <- nrow(firm_year)
+
+firm_year <- firm_year %>%
+  inner_join(ccm_clean, by = join_by(gvkey, datadate >= linkdt, datadate <= linkenddt))
+
+#if a firm-year has more than one link, keep the most recent one
+firm_year <- firm_year %>%
+  arrange(gvkey, fyear, desc(linkdt)) %>%
+  distinct(gvkey, fyear, .keep_all = TRUE)
+
+n_fy_linked <- nrow(firm_year)
+```
+
+## Measuring future abnormal returns
+We measure return window starting four months after the fiscal year-end, which allows the annual report and that year’s patent grants to be publicly available, and lasting 12 months (months 4 to 15 after the year-end month). The monthly abnormal return is the stock return minus the CRSP value-weighted market return. We compute three measures for each firm-year: the cumulative abnormal return (CAR, the sum of monthly abnormal returns), the raw 12-month return, and the buy-and-hold abnormal return (BHAR). To ensure reliability, a firm-year observation must have least 10 of the 12 monthly returns available.
+
+```{r}
+rets <- msf %>%
+  inner_join(msi, by = "date") %>%
+  mutate(ret = as.numeric(ret),
+         ym = floor_date(as.Date(date), "month"),
+         abn_ret = ret - vwretd) %>%
+  filter(!is.na(abn_ret)) %>%
+  select(permno, ym, ret, vwretd, abn_ret)
+
+# Start and end month of each firm-year's return window
+windows <- firm_year %>%
+  mutate(w_start = floor_date(datadate, "month") %m+% months(4),
+         w_end = floor_date(datadate, "month") %m+% months(15)) %>%
+  select(gvkey, fyear, permno, w_start, w_end)
+
+# Join by permno, keep only months inside the window
+car_panel <- windows %>%
+  inner_join(rets, by = "permno", relationship = "many-to-many") %>%
+  filter(ym >= w_start, ym <= w_end) %>%
+  mutate(event_month = (year(ym) - year(w_start)) * 12 + month(ym) - month(w_start) + 1)
+
+# One row per firm-year
+car <- car_panel %>%
+  group_by(gvkey, fyear) %>%
+  summarise(car = sum(abn_ret),
+            ret12 = prod(1 + ret) - 1,
+            bhar = prod(1 + ret) - prod(1 + vwretd),
+            n_months = n(),
+            w_end = max(w_end)) %>%
+  ungroup() %>%
+  filter(n_months >= 10) %>%
+  mutate(pre_covid = w_end <= as.Date("2019-12-31"))
+
+n_fy_car <- nrow(car)
+```
+
+## Variable construction
+The return window starts four months after the fiscal year-end, so that the annual report and the year's patent grants are public, and it lasts 12 months (months 4 to 15 after the year-end month). The monthly abnormal return is the stock's return minus the CRSP value-weighted market return. Three return measures are calculated for each firm-year: the cumulative abnormal return (CAR, the sum of the 12 monthly abnormal returns), the raw 12-month return, and the buy-and-hold abnormal return (BHAR, the compounded stock return minus the compounded market return). CAR is the main dependent variable. A firm-year must have at least 10 of the 12 monthly returns, which leaves 40,098 firm-years from 6,886 firms.
+
+There are three independent variables. Quantity is the number of patents per $1 billion of average assets, and quality is the average age-adjusted forward citations per patent, calculated only for patenting firm-years and over patents with a known citation count. Both are used in logs, as log(1 + x). R&D intensity is R&D expense divided by average assets. The controls are firm size (the log of market value), book-to-market, ROA (net income over average assets) and leverage (total liabilities over total assets). Firm-years without a finite value for the controls or with non-positive book-to-market are dropped, which leaves the final sample of 38,210 firm-years from 6,752 firms. Of these, 13,405 firm-years from 3,149 firms have at least one patent, which is 18.4% of the 72,923 firm-years in the first screening step and about 35% of the final sample.
+
+The returns, book-to-market, ROA, leverage, R&D intensity, patent intensity and citations per patent are winsorized at the 1st and 99th percentiles. Among patenting firm-years, each of the three measures is rescaled to a 0 to 1 range, and the innovation index is the average of the three. Patenting firm-years are split into Low, Medium and High groups by the tertiles of the index across all years, and into deciles within each fiscal year. For the formal test of H1, the three measures are also converted to z-scores within each fiscal year, and an output-only index is built from the within-year percentile ranks of quantity and quality. Backward citations, which are known when a patent is granted, are used as an ex-ante quality measure, and the mean link score is used as a measure of how reliable the patent-firm link is.
+
+```{r}
+panel <- firm_year %>%
+  inner_join(car, by = c("gvkey", "fyear")) %>%
+  mutate(pat_at = npat / avg_at * 1000,
+         cpp = if_else(innovator & n_cite_known > 0, cites / n_cite_known, NA_real_),
+         rd_at = xrd / avg_at,
+         mv = csho * prcc_f,
+         size = log(mv),
+         bm = ceq / mv,
+         roa = ni / avg_at,
+         lev = lt / at,
+         sic2 = floor(sich / 100)) %>%
+  filter(is.finite(size), is.finite(bm), bm > 0, is.finite(roa), is.finite(lev))
+
+# winsorize at 1% and 99%
+winsor <- function(x, p = 0.01) {
+  lims <- quantile(x, c(p, 1 - p), na.rm = TRUE)
+  pmin(pmax(x, lims[1]), lims[2])
+}
+
+panel <- panel %>%
+  mutate(across(c(car, ret12, bhar, bm, roa, lev, rd_at, pat_at, cpp), winsor)) %>%
+  mutate(x_qty = log1p(pat_at),
+         x_qual = log1p(cpp),
+         x_bqual = log1p(bcites))
+n_final <- nrow(panel)
+
+# standardised (0-1) dimensions and the index 
+panel <- panel %>%
+  mutate(Qty_Std = if_else(innovator, (x_qty - min(x_qty[innovator])) /
+                             (max(x_qty[innovator]) - min(x_qty[innovator])), NA_real_),
+         Qual_Std = if_else(innovator, (x_qual - min(x_qual[innovator], na.rm = TRUE)) /
+                              (max(x_qual[innovator], na.rm = TRUE) - min(x_qual[innovator], na.rm = TRUE)), NA_real_),
+         RD_Std = if_else(innovator, (rd_at - min(rd_at[innovator])) /
+                            (max(rd_at[innovator]) - min(rd_at[innovator])), NA_real_),
+         Innovation_Index = (Qty_Std + Qual_Std + RD_Std) / 3)
+
+# Low/Medium/High groups
+panel <- panel %>%
+  mutate(tert = ntile(Innovation_Index, 3),
+         Innovation_Group = case_when(tert == 1 ~ "Low", tert == 2 ~ "Medium", tert == 3 ~ "High"),
+         Group4 = if_else(is.na(Innovation_Group), "No patents", Innovation_Group),
+         Group4 = factor(Group4, levels = c("No patents", "Low", "Medium", "High")))
+
+# deciles within each fiscal year
+panel <- panel %>%
+  group_by(fyear) %>%
+  mutate(dec_qty = ntile(if_else(innovator, pat_at, NA_real_), 10),
+         dec_qual = ntile(if_else(innovator, cpp, NA_real_), 10),
+         dec_rd = ntile(if_else(innovator & rd_at > 0, rd_at, NA_real_), 10)) %>%
+  ungroup()
+
+innov <- panel %>% filter(innovator)
+n_innov <- nrow(innov)
+```
+
+```{r}
+# Merge validation, sample construction and retention
+flow <- tibble(
+  Step = c("Compustat firm-years, fiscal year inside 2011-2019",
+           "With a valid CRSP link (CCM)",
+           "With a 12-month abnormal return",
+           "With all control variables (final sample)",
+           "of which: patenting firm-years"),
+  Firm_years = c(n_fy_valid, n_fy_linked, n_fy_car, n_final, n_innov),
+  Firms = c(n_distinct(funda_clean$gvkey), n_distinct(firm_year$gvkey),
+            n_distinct(car$gvkey), n_distinct(panel$gvkey), n_distinct(innov$gvkey))) %>%
+  mutate(Retention = paste0(round(Firm_years / n_fy_valid * 100, 1), "%"))
+
+merge_check <- tibble(
+  Check = c("Patents downloaded", "Patents with valid gvkey and grant date",
+            "Unique patents after keeping one link",
+            "Patents matched to a Compustat fiscal year",
+            "Firm-years with a valid CRSP link",
+            "Duplicate firm-years (should be 0)"),
+  Count = c(n_pat_raw, n_pat_valid, n_pat_unique, sum(pat_fy$npat), n_fy_linked,
+            sum(duplicated(firm_year[c("gvkey", "fyear")]))))
+```
+
+```{r}
+# sample audit tables
+audit_pat <- tibble(
+  Step = c("Patent-firm links downloaded", "Valid gvkey, grant date, patent number", "Utility patents",
+           "Application date not after grant date", "One firm per patent (highest link score)",
+           "Patents with missing forward citations", "Patents matched to a fiscal year"),
+  Count = c(n_pat_raw, n_pat_valid, n_pat_utility, n_pat_dates, n_pat_unique,
+            sum(is.na(patents_clean$forward_cites)), n_pat_matched))
+audit_pat %>% kable(booktabs = TRUE, caption = "Sample audit: patents") %>% kable_styling(latex_options = "hold_position")
+flow %>% kable(booktabs = TRUE, caption = "Sample audit: firm-years") %>% kable_styling(latex_options = "hold_position")
+merge_check %>% kable(booktabs = TRUE, caption = "Merge checks") %>% kable_styling(latex_options = "hold_position")
+```
+
+## Analysis Methods
+
+The analysis is from single-factor analysis to a comprehensive analysis. First, descriptive statistics and correlations describe the sample and the variables. Second, each measure is analysed on its own: the average CAR of the top and bottom deciles within each fiscal year is compared with a t-test, and CAR is regressed on the measure with controls, fiscal-year dummies and standard errors clustered by firm. Third, the three measures are entered together, with the raw 12-month return as an alternative dependent variable. This is followed by the index groups, interaction terms and a double sort on quantity and quality.
+
+Fourth, H1 is tested with the within-year z-scores, additional controls for accruals and missing R&D, and the clustered covariance matrix to test whether the quality coefficient is larger than the quantity coefficient. The same model is estimated separately for each of the nine fiscal years, and the average coefficients are tested across years in the Fama-MacBeth style. Fifth, the average CAR of the High and Low groups is compared year by year, and the nine annual differences are tested, because firm-years in the same year share market shocks. Sixth, H2 is studied in an event study around grant dates, with application dates as a placebo. Daily market-adjusted returns are summed over three windows (days -60 to -2, -1 to +1 and +2 to +60), and standard errors are clustered by firm and event month.
+
+Finally, the robustness and mechanism tests for H3 repeat the main model with BHAR, industry fixed effects, size splits, early and late periods, pre-COVID windows, truncation checks, backward citations, link confidence and positive R&D only. They also interact quality with firm characteristics. 
+
+
+# Descriptive statistics
+
+This section describes the final sample before any hypothesis is tested. The final sample contains 38,210 firm-years from 6,752 firms for fiscal years 2011 to 2019 (Table 3). Of these, 13,405 firm-years (3,149 firms) belong to firms that were granted at least one patent during the fiscal year, which is about 35% of the sample (Table 3). The share of patenting firm-years rises gradually over the period, from 31.8% in 2011 to 37.4% in 2019 (Table 7).
+
+```{r}
+# Descriptive statistics
+d_vars <- c("car", "ret12", "npat", "pat_at", "cpp", "rd_at", "size", "bm", "roa", "lev")
+
+desc_all <- panel %>%
+  select(all_of(d_vars)) %>%
+  pivot_longer(everything(), names_to = "Variable") %>%
+  group_by(Variable) %>%
+  summarise(N = sum(!is.na(value)), Mean = mean(value, na.rm = TRUE),
+            SD = sd(value, na.rm = TRUE), Min = min(value, na.rm = TRUE),
+            Median = median(value, na.rm = TRUE), Max = max(value, na.rm = TRUE))
+
+by_year <- panel %>%
+  group_by(fyear) %>%
+  summarise(Firms = n(), Share_patenting = mean(innovator),
+            Patents = sum(npat), Mean_CAR = mean(car))
+
+by_ind <- innov %>%
+  filter(!is.na(sic2)) %>%
+  group_by(sic2) %>%
+  summarise(Firms = n_distinct(gvkey), Patents = sum(npat), Mean_CAR = mean(car)) %>%
+  arrange(desc(Patents)) %>%
+  slice_head(n = 10)
+
+share_innov <- mean(panel$innovator)
+
+cites_by_year %>% kable(booktabs = TRUE, digits = 3, caption = "Citations by grant year") %>% kable_styling(latex_options = "hold_position")
+desc_all %>% kable(booktabs = TRUE, digits = 3, caption = "Descriptive statistics") %>% kable_styling(latex_options = c("hold_position", "scale_down"))
+by_year %>% kable(booktabs = TRUE, digits = 3, caption = "Sample by fiscal year") %>% kable_styling(latex_options = "hold_position")
+by_ind %>% kable(booktabs = TRUE, digits = 3, caption = "Top industries by patents") %>% kable_styling(latex_options = "hold_position")
+
+# patents and patenting firms per year
+patents_clean %>%
+  group_by(grant_year) %>%
+  summarise(Patents = n(), Firms = n_distinct(gvkey)) %>%
+  pivot_longer(-grant_year) %>%
+  ggplot(aes(grant_year, value, colour = name)) +
+  geom_line() + geom_point() +
+  scale_x_continuous(breaks = 2011:2019) +
+  labs(title = "Patents granted and patenting firms per year",
+       x = "Grant year", y = NULL, colour = NULL) +
+  theme_minimal()
+
+# distribution of patents per firm-year
+innov %>%
+  ggplot(aes(npat)) +
+  geom_histogram(bins = 40, fill = "blue") +
+  scale_x_log10() +
+  labs(title = "Patents per firm-year (log scale)", x = "Patents", y = "Firm-years") +
+  theme_minimal()
+```
+Table 5 shows how forward citations change with the grant year. The mean number of citations per patent falls steadily from 7.806 for patents granted in 2011 to 0.181 for patents granted in 2019, and the share of patents that have never been cited rises from 24.3% to 91.0%. This pattern arises because citations are counted up to the end of the data, so patents granted later have had less time to be cited. To make quality comparable across grant years, each patent's citation count is divided by the average for patents granted in the same year. This adjustment reduces the effect of truncation but does not remove it, and further checks are reported in Section 6.
+
+Table 6 reports summary statistics for the main variables. Patenting is highly skewed. The median firm-year has no patents, while the mean is 17.6 and the maximum is 9,053. For this reason, the analysis uses logarithms of patents per unit of assets and of citations per patent, and the histogram of patents per firm-year uses a logarithmic axis. The median of R&D intensity is also zero. Because missing R&D is set to zero, these zeros combine firms that report no R&D with firms that do not report it, and an indicator for missing R&D is kept for the later regressions. Citations per patent are available only for the 13,405 patenting firm-years, which explains the smaller number of observations for that variable. The 12-month cumulative abnormal return (CAR) has a mean close to zero (-0.003) and a standard deviation of 0.474, so any relationship between innovation and returns has to be detected against considerable variation.
+
+Table 7 shows that the mean CAR differs considerably between fiscal years. It is negative in 2013, 2014, 2016, 2017 and 2018, and positive in the other years, with the most extreme values in 2018 (-0.181) and 2019 (0.277). Since the abnormal return is measured relative to the market, these swings show that the sample firms behaved very differently from the market index in some years. This is the reason why the regressions include fiscal-year dummies, and why Section 4.6 also reports tests across years.
+
+Table 8 shows that patenting is concentrated in a few industries. Among patenting firm-years, the industry with the most patents is SIC 36 which is the Electronic and Other Electrical Equipment and Components industry, with 340 firms and 207,682 patents. The industry with the second most patents is SIC73, which is the Business services sector, with 415 firms and 141704 patents. Industry fixed effects are therefore included in the robustness analysis in Section 6.
+
+The graph "Patents granted and patenting firms per year" show that the number of patents rose from 124,343 in 2011 to 168,786 in 2019, which is a 36% increase. On the other hand, the number of patenting firms only grew from 5,680 to 6,748 (19% increase), which looks like a flat line on the same axis. This suggests that the growth in patents came mostly from more patents per firm.
+
+The histogram of patents per firm year is strongly right-skewed and shows us that the tallest bar is at one patent, with 3135 firm-years, followed by a bar at two patents of 1717 firm-years, so about a third of patenting firm-years have only one or two patents.The bars then decline steadily as the number of patents increases, and there is a long tail that extends to several thousand patents in a single firm-year.
+
+## Single-factor analysis
+
+This examines each innovation measure on its own. For patent quantity, patent quality and R&D intensity, patenting firm-years are sorted into deciles within each fiscal year. The average CAR of the top decile is compared with that of the bottom decile, and CAR is also regressed on each measure with controls for firm size, book-to-market, ROA and leverage, fiscal-year dummies and standard errors clustered by firm. Deciles of R&D intensity are formed only among firm-years with positive R&D, which is why that sample is smaller (10,021 firm-years rather than 13,405).
+
+```{r}
+vars <- c("x_qty", "x_qual", "rd_at")
+decs <- c("dec_qty", "dec_qual", "dec_rd")
+labs <- c("Patent quantity", "Patent quality", "R&D intensity")
+
+sf_results <- tibble()
+dec_tabs <- list()
+
+for (i in 1:3) {
+  d <- panel %>% filter(!is.na(.data[[vars[i]]]), !is.na(.data[[decs[i]]]))
+  d$x <- d[[vars[i]]]
+  d$dec <- d[[decs[i]]]
+  
+  # regression with controls, firm-clustered standard errors
+  m <- lm(car ~ x + size + bm + roa + lev + factor(fyear), data = d)
+  ct <- coeftest(m, vcov = vcovCL(m, cluster = d$gvkey))
+
+  # top decile versus bottom decile
+  top <- d %>% filter(dec == 10)
+  bot <- d %>% filter(dec == 1)
+  tt <- t.test(top$car, bot$car)
+
+  dec_tabs[[i]] <- d %>% group_by(dec) %>% summarise(N = n(), Mean_CAR = mean(car))
+
+  sf_results <- bind_rows(sf_results, tibble(
+    Dimension = labs[i], N = nrow(d),
+    Correlation = cor(d$x, d$car),
+    Coefficient = ct["x", "Estimate"], p_value = ct["x", "Pr(>|t|)"],
+    Top_minus_bottom = mean(top$car) - mean(bot$car), p_spread = tt$p.value))}
+
+# decile plot for patent quantity
+p_dec <- ggplot(dec_tabs[[1]], aes(factor(dec), Mean_CAR)) +
+  geom_col(fill = "blue") +
+  geom_hline(yintercept = 0) +
+  labs(title = "Mean 12-month CAR by patent quantity decile",
+       x = "Decile (10 = highest)", y = "Mean CAR") +
+  theme_minimal()
+p_dec  
+
+# decile plot for patent quality
+ggplot(dec_tabs[[2]], aes(factor(dec), Mean_CAR)) +
+  geom_col(fill = "blue") +
+  geom_hline(yintercept = 0) +
+  labs(title = "Mean 12-month CAR by patent quality decile",
+       x = "Decile (10 = highest)", y = "Mean CAR") +
+  theme_minimal()
+
+# decile plot for R&D intensity
+ggplot(dec_tabs[[3]], aes(factor(dec), Mean_CAR)) +
+  geom_col(fill = "blue") +
+  geom_hline(yintercept = 0) +
+  labs(title = "Mean 12-month CAR by R&D intensity decile",
+       x = "Decile (10 = highest)", y = "Mean CAR") +
+  theme_minimal()
+
+sf_results %>% kable(booktabs = TRUE, digits = 4, caption = "Single-factor results") %>% kable_styling(latex_options = c("hold_position", "scale_down"))
+```
+
+Table 9 and the three decile figures report the results. The regression coefficients are positive and statistically significant for all three measures. The decile comparisons give an indication of economic size. Firms in the top decile of patent quantity earn a CAR that is 4.3 percentage points higher than firms in the bottom decile (p = 0.037), and for patent quality the difference is 7.2 percentage points (p = 0.0002). For R&D intensity the difference is 2.8 percentage points, not that statistically significant.
+
+However, it should be noted that two qualifications may apply. Firstly, the simple correlations between each measure and CAR are very small, so each measure on its own explains very little of the variation in returns. Second, the decile t-tests pool all fiscal years and treat each firm-year as an independent observation. Firms in the same year are exposed to the same market shocks, so these p-values are probably too small. The year-by-year tests in Section 4.6 address this problem.
+
+
+# Main Empirical Results
+
+## Correlations
+
+```{r}
+# Correlation matrix
+corr_data <- innov %>%
+  select(car, ret12, Qty_Std, Qual_Std, RD_Std, Innovation_Index, size, bm, roa) %>%
+  na.omit()
+corr_matrix <- cor(corr_data)
+corr_matrix %>%
+  kable(booktabs = TRUE, digits = 2, caption = "Correlation matrix, patenting firm-years") %>%
+  kable_styling(latex_options = c("hold_position", "scale_down"), font_size = 8)
+```
+Table 10 reports the correlations between returns, the innovation measures and the controls. CAR is only weakly correlated with every other variable (between 0.00 and 0.04), apart from the raw 12-month return (0.88), which is measured over the same window. The explanatory variables, however, are strongly related to each other. Patent quantity and R&D intensity have a correlation of 0.59, quantity and firm size have a correlation of -0.61, and R&D intensity and ROA have a correlation of -0.74. Because the variables overlap in this way, the effect of one measure cannot be judged from the single-factor results alone, and a regression that includes all measures and the controls is needed.
+
+## Joint regression of returns on innovation
+The 12-month CAR is regressed on patent quantity, patent quality and R&D intensity together, with controls for size, book-to-market, ROA and leverage, fiscal-year dummies and standard errors clustered by firm. Each measure is rescaled to run from 0 to 1 among patenting firm-years, so a coefficient shows the difference in return between the lowest and the highest value of that measure, holding the other variables constant. The same model is estimated with the raw 12-month return as an alternative dependent variable.
+
+```{r}
+# Three-dimension models with firm-clustered standard errors
+m_car <- lm(car ~ Qty_Std + Qual_Std + RD_Std + size + bm + roa + lev + factor(fyear), data = innov)
+m_ret <- lm(ret12 ~ Qty_Std + Qual_Std + RD_Std + size + bm + roa + lev + factor(fyear), data = innov)
+m_idx <- lm(car ~ Innovation_Index + size + bm + roa + lev + factor(fyear), data = innov)
+
+# coefficient table with standard errors clustered by firm
+cl_coeftest <- function(model, data) {
+  used <- as.numeric(rownames(model.frame(model)))
+  coeftest(model, vcov = vcovCL(model, cluster = data$gvkey[used]))
+}
+ct_car <- cl_coeftest(m_car, innov)
+ct_ret <- cl_coeftest(m_ret, innov)
+
+regression_results <- bind_rows(
+  tidy(ct_car) %>% mutate(Metric = "12-month CAR"),
+  tidy(ct_ret) %>% mutate(Metric = "12-month raw return")) %>%
+  filter(term %in% c("Qty_Std", "Qual_Std", "RD_Std")) %>%
+  mutate(Dimension = case_when(term == "Qty_Std" ~ "Quantity",
+                               term == "Qual_Std" ~ "Quality",
+                               term == "RD_Std" ~ "R&D intensity"),
+         Significant = if_else(p.value < 0.05, "Yes", "No")) %>%
+  select(Metric, Dimension, Coefficient = estimate, t_stat = statistic,
+         p_value = p.value, Significant)
+regression_results %>%
+  kable(booktabs = TRUE, digits = 4,
+        caption = "Three-dimension regressions (controls, year effects, firm-clustered standard errors)") %>%
+  kable_styling(latex_options = "hold_position")
+```
+
+```{r fig-coef, fig.cap="Effect of each innovation dimension on the 12-month CAR"}
+p_coef <- regression_results %>%
+  filter(Metric == "12-month CAR") %>%
+  ggplot(aes(Dimension, Coefficient, fill = Significant)) +
+  geom_col() +
+  geom_hline(yintercept = 0) +
+  labs(x = "Innovation dimension", y = "Regression coefficient")
+p_coef
+```
+Table 11 and the above figure show that all six coefficients are positive and significant at the 5% level. For the CAR, moving from the lowest to the highest value of quantity, quality and R&D intensity is associated with additional returns of 7.4, 6.3 and 15.8 percentage points respectively. R&D intensity has the largest coefficient. The coefficients on quantity and quality are of similar size, and their ranking depends on the dependent variable: quantity is larger for the CAR (0.0739 against 0.0631), but quality is larger for the raw return (0.0866 against 0.0823). The table therefore does not show whether quality predicts returns more strongly than quantity. This question is tested directly in Section 4.6.
+
+## Returns by innovation index group
+
+To summarise the three dimensions in one measure, the standardised quantity, quality and R&D measures are averaged into an innovation index, and patenting firm-years are divided into three equal-sized groups (Low, Medium and High) across all years.
+
+```{r}
+group_stats <- innov %>%
+  group_by(Innovation_Group) %>%
+  summarise(Firm_years = n(), Mean_CAR = mean(car), Median_CAR = median(car),
+            Mean_raw_return = mean(ret12))
+group_stats %>%
+  kable(booktabs = TRUE, digits = 4, caption = "Performance by innovation index group") %>%
+  kable_styling(latex_options = "hold_position")
+tt_group <- t.test(innov$car[innov$Innovation_Group == "High"],
+                   innov$car[innov$Innovation_Group == "Low"])
+spread_group <- unname(tt_group$estimate[1] - tt_group$estimate[2])
+```
+
+Table 12 shows that the mean CAR rises from 0.0039 in the Low group to 0.0183 in the Medium group and 0.0350 in the High group, so the High group earns about 3.1 percentage points more than the Low group. 
+
+
+```{r fig-groups, fig.cap="Mean CAR by innovation group (including firm-years with no patents)"}
+panel %>%
+  group_by(Group4) %>%
+  summarise(Mean_CAR = mean(car)) %>%
+  ggplot(aes(Group4, Mean_CAR)) +
+  geom_col(fill = "blue") + geom_hline(yintercept = 0) +
+  labs(x = "Innovation group", y = "Mean CAR")
+```
+The above figure shows the same comparison as Table 12, with firm-years without patents added as a fourth group.
+
+The evidence is not consistent across all statistics. The median CAR is highest in the Medium group, and the mean raw return is slightly lower in the High group (0.1651) than in the Low group (0.1694). The index also combines two output measures (quantity and quality) with one input measure (R&D), which limits its use as a measure of innovation output. An index based only on outputs is therefore used in Section 5. 
+
+## Interactions between innovation measures
+
+To examine whether the relationship between one measure and returns depends on the level of another, the three pairwise products of the standardised measures are added to the CAR regression.
+
+```{r}
+innov <- innov %>%
+  mutate(Qty_Qual = Qty_Std * Qual_Std,
+         Qty_RD = Qty_Std * RD_Std,
+         Qual_RD = Qual_Std * RD_Std)
+m_int <- lm(car ~ Qty_Std + Qual_Std + RD_Std + Qty_Qual + Qty_RD + Qual_RD +
+              size + bm + roa + lev + factor(fyear), data = innov)
+interact_results <- tidy(cl_coeftest(m_int, innov)) %>%
+  filter(term %in% c("Qty_Qual", "Qty_RD", "Qual_RD"))
+interact_results %>%
+  kable(booktabs = TRUE, digits = 4, caption = "Interaction terms between innovation dimensions") %>%
+  kable_styling(latex_options = "hold_position")
+```
+Table 13 shows that only the interaction between quantity and R&D intensity is statistically significant (-0.3713, p = 0.0008). The sign is negative, which means that the association between quantity and CAR is smaller when R&D intensity is high, and the same applies in the other direction. The interactions between quantity and quality (p = 0.907) and between quality and R&D intensity (p = 0.136) are not significant, so there is no evidence that these measures reinforce each other. As standard errors of the interaction terms are large (0.0870 to 0.1308), and the results should be treated as indicative.
+
+## Quantity and quality
+
+To compare quantity and quality without a regression, firm-years with a known citation measure are classified in each fiscal year as high or low in quantity and as high or low in quality, relative to the median of that year.
+
+```{r}
+double_sort <- innov %>%
+  filter(!is.na(cpp)) %>%
+  group_by(fyear) %>%
+  mutate(Quantity = if_else(pat_at > median(pat_at), "High quantity", "Low quantity"),
+         Quality = if_else(cpp > median(cpp), "High quality", "Low quality")) %>%
+  ungroup() %>%
+  group_by(Quantity, Quality) %>%
+  summarise(Firm_years = n(), Mean_CAR = mean(car)) %>%
+  ungroup()
+double_sort %>%
+  kable(booktabs = TRUE, digits = 4, caption = "Quantity-quality double sort") %>%
+  kable_styling(latex_options = "hold_position")
+```
+
+
+```{r fig-double-sort, fig.cap="Mean CAR by patent quantity and quality"}
+ggplot(double_sort, aes(Quantity, Mean_CAR, fill = Quality)) +
+  geom_col(position = "dodge") + geom_hline(yintercept = 0) +
+  labs(x = NULL, y = "Mean CAR")
+```
+Table 14 and the above figure report the mean CAR of the four resulting groups. Only the group that is high in both dimensions has a clearly higher mean CAR, at 4.7% (3,803 firm-years). The other three groups have mean CAR between 0.6% and 1.0%, so having high quantity alone (0.97%) or high quality alone (0.57%) is not associated with a return that is clearly different from having neither (0.81%). 
+
+## Formal test of H1 and year-by-year regressions
+
+H1 states that patent quality predicts future returns more strongly than patent quantity. To test it, quantity, quality and R&D intensity are converted to z-scores within each fiscal year, so that each coefficient refers to a change of one standard deviation and the coefficients can be compared directly. The control variables are extended with accruals and an indicator for missing R&D. The difference between the quality and quantity coefficients is tested using the covariance matrix of the firm-clustered regression, with the one-sided alternative that quality exceeds quantity. The model is also estimated separately for each of the nine fiscal years, and the average of the annual coefficients is tested across years using the procedure in Fama & MacBeth (1973). 
+
+```{r}
+zs <- function(x) as.numeric(scale(x))
+innov <- innov %>% group_by(fyear) %>%
+  mutate(z_qty = zs(x_qty), z_qual = zs(x_qual), z_bqual = zs(x_bqual), z_rd = zs(rd_at),
+         z_rank = zs(cites_rank),
+         Out_Index = (percent_rank(x_qty) + percent_rank(x_qual)) / 2,    # patent OUTPUT index only
+         Out_Group = case_when(ntile(Out_Index, 3) == 1 ~ "Low", ntile(Out_Index, 3) == 3 ~ "High", TRUE ~ "Medium")) %>%ungroup()
+
+# controls include accruals and a missing-R&D dummy
+ctrl <- "size + bm + roa + lev + acc + rd_missing"
+f_main2 <- as.formula(paste("car ~ z_qty + z_qual + z_rd +", ctrl, "+ factor(fyear)"))
+f_fm    <- as.formula(paste("car ~ z_qty + z_qual + z_rd +", ctrl))
+
+m2 <- lm(f_main2, data = innov)
+V <- vcovCL(m2, cluster = innov$gvkey[as.numeric(rownames(model.frame(m2)))])
+tidy(coeftest(m2, vcov = V)) %>% filter(term %in% c("z_qty", "z_qual", "z_rd")) %>%
+  kable(booktabs = TRUE, digits = 4, caption = "Z-scored horse race with R&D and accruals controls") %>%
+  kable_styling(latex_options = "hold_position")
+
+# H1
+dq <- unname(coef(m2)["z_qual"] - coef(m2)["z_qty"])
+se <- sqrt(V["z_qual", "z_qual"] + V["z_qty", "z_qty"] - 2 * V["z_qual", "z_qty"])
+h1_test <- tibble(Quality_minus_Quantity = dq, SE = se, t = dq / se,
+                  p_one_sided = pt(-dq / se, m2$df.residual))
+h1_test %>% kable(booktabs = TRUE, digits = 4, caption = "H1: quality coefficient minus quantity coefficient") %>%
+  kable_styling(latex_options = "hold_position")
+
+# Year-by-year regressions, t-statistics across years
+fm_coefs <- innov %>% group_by(fyear) %>% group_modify(~ tidy(lm(f_fm, data = .x))) %>% ungroup() %>%
+  filter(term %in% c("z_qty", "z_qual", "z_rd")) %>% group_by(term) %>%
+  summarise(Coef = mean(estimate), t = mean(estimate) / (sd(estimate) / sqrt(n())), Years = n(),
+            p_value = 2 * pt(-abs(t), Years - 1))
+fm_coefs %>% kable(booktabs = TRUE, digits = 4, caption = "T-statistics across years") %>%
+  kable_styling(latex_options = "hold_position")
+```
+In the pooled regression in table 15, a one-standard-deviation increase in quantity, quality and R&D intensity is associated with 1.51, 1.44 and 3.17 percentage points of additional CAR respectively, and all three coefficients are significant. The quality coefficient is not larger than the quantity coefficient. Table 16 shows a difference of -0.0007, with a one-sided p-value of 0.53. H1 is therefore not supported by the pooled test.
+
+The year-by-year estimates in table 17 give a different picture of statistical significance. The average coefficients for quantity (0.0147) and quality (0.0148) are almost identical, but only quality is significant at the 5% level (p = 0.0078), because its coefficient is more stable from year to year. R&D intensity is significant only at the 10% level (p = 0.098), and quantity is not significant (p = 0.207). Since this test rests on only nine annual observations, its power is limited. The two approaches therefore agree on the size of the coefficients but not on which measures are significant.
+
+
+# Is innovation mispriced?
+
+In this section we explore whether the market incorporates innovation fully when the information becomes public. If it does, firms with high innovation should not earn higher abnormal returns once the information is available. If the market reacts slowly, high-innovation firms should earn higher returns afterwards. Two approaches are used. The first compares groups of firms with high and low innovation over time and the other is an event study around patent grant dates.
+
+The two approaches use different definitions of High and Low innovation. In the first comparison (Figures 4 and 5 and Table 18), firm-years are grouped by the three-dimension innovation index (quantity, quality and R&D intensity), and the Low, Medium and High groups are the tertiles of that index across all fiscal years pooled. The second comparison (Table 19) uses an index based only on the two output measures, patent quantity and patent quality, and forms the Low and High groups (the bottom and top thirds) within each fiscal year. Using outputs only avoids mixing an input measure (R&D) into a comparison that is meant to be about patents. 
+
+```{r}
+# Cumulative abnormal return month by month, by innovation group
+evt <- car_panel %>%
+  inner_join(panel %>% select(gvkey, fyear, Group4), by = c("gvkey", "fyear")) %>%
+  arrange(gvkey, fyear, event_month) %>%
+  group_by(gvkey, fyear) %>%
+  mutate(cum_abn = cumsum(abn_ret)) %>%
+  ungroup() %>%
+  group_by(Group4, event_month) %>%
+  summarise(mean_cum = mean(cum_abn)) %>%
+  ungroup()
+
+# High versus Low
+hedge_year <- panel %>%
+  group_by(fyear, Group4) %>%
+  summarise(car = mean(car)) %>%
+  ungroup() %>%
+  pivot_wider(names_from = Group4, values_from = car) %>%
+  mutate(High_minus_Low = High - Low)
+
+tt_hl <- t.test(hedge_year$High_minus_Low)
+years_pos <- sum(hedge_year$High_minus_Low > 0, na.rm = TRUE)
+```
+
+```{r fig-event, fig.cap="Average cumulative abnormal return over the 12-month window, by innovation group"}
+ggplot(evt, aes(event_month, mean_cum, colour = Group4)) +
+  geom_line() +
+  labs(x = "Month in the return window", y = "Cumulative abnormal return", colour = "Group")
+```
+Figure 4 plots the average cumulative abnormal return month by month over the 12-month return window, separately for firm-years without patents and for the Low, Medium and High innovation groups. The vertical axis runs from about -0.02 to 0.04, so the average cumulative returns of all groups are within a few percentage points. From months 1 to 7, the groups are close together and their order keeps changing. The High group is highest in month 3. By month 7 it has the lowest value of all four groups. There is no sign of high outperforming in this part of the window. And from months 8 to 9, all groups recover, the high group is back near zero. From months 10 and 11, the high group jumps from about 0.002 in month 9 to about 0.037 in month 10, and then to about 0.053 in month 11. Medium group also rises, to about 0.025. Low stays near 0.006 and No patents near 0. In month 12, the rankings become significant, with the following order of High (about 0.050), Medium (about 0.022), Low (about 0.004) and No patents (about -0.008). 
+
+```{r fig-hedge, fig.cap="High minus Low innovation group: mean CAR by fiscal year"}
+ggplot(hedge_year, aes(factor(fyear), High_minus_Low)) +
+  geom_col(fill = "blue") + geom_hline(yintercept = 0) +
+  labs(x = "Fiscal year", y = "Difference in mean CAR")
+```
+Figure 5 shows the High-minus-low difference in mean CAR for each fiscal year. The difference is positive in six years and negative in three (2011, 2014 and 2015), and it is close to zero in 2015. The difference in 2019 is about 26 percentage points, more than twice that of any other year. The average of the nine annual differences is 3.8 percentage points, but the test across years is not significant (t = 1.10, p = 0.30). The 2019 value is the largest by a wide margin. 
+
+```{r}
+hedge_year %>% kable(booktabs = TRUE, digits = 4, caption = "High minus Low mean CAR by fiscal year") %>%
+  kable_styling(latex_options = "hold_position")
+hedge_year2 <- innov %>% filter(Out_Group %in% c("High", "Low")) %>% group_by(fyear, Out_Group) %>%
+  summarise(car = mean(car), .groups = "drop") %>% pivot_wider(names_from = Out_Group, values_from = car) %>%
+  mutate(High_minus_Low = High - Low)
+hedge_year2 %>% kable(booktabs = TRUE, digits = 4, caption = "High minus Low by year (output-only index)") %>%
+  kable_styling(latex_options = "hold_position")
+tt2 <- t.test(hedge_year2$High_minus_Low)
+mispricing_text <- paste0("Average annual High-minus-Low CAR spread (output index): ", round(unname(tt2$estimate) * 100, 1),
+  " percentage points (t-test across ", nrow(hedge_year2), " years, p = ", round(tt2$p.value, 3),
+  "). Forward citations are not known in real time, so this is a diagnostic, not a tradable signal.")
+cat(mispricing_text)
+```
+
+Table 19 repeats the High-minus-Low comparison with the output-only index. Here the difference is positive in seven of the nine years and negative only in 2011 and 2014. It is largest in 2012 and in 2019. 
+
+
+## Event Study
+
+The event study uses daily returns from CRSP. The abnormal return on each day is the stock return minus the value-weighted market return. Day 0 is the first trading day on or after the event date. For each event, the abnormal returns are summed over three windows: before the event (days -60 to -2), around the event (days -1 to +1) and after the event (days +2 to +60). An event is a firm and a date on which the firm had patents granted. We also separate events by how influential the patents later became. An event is classified as influential if the average citation rank of the firm's patents on that date is in the top third of its grant year. As a placebo we repeated everything around the application date. We use events from April 2011 to the end of 2019, and for each type of event we randomly select at most 25,000. To stop extreme values from dominating the averages, the returns in each window are winsorized at the 1st and 99th percentiles. Because many events fall in the same calendar periods, their returns are not independent. We therefore cluster the standard errors by firm and by event month.
+
+```{r event-study}
+set.seed(2026)
+dsf <- readRDS("dsf.rds"); dsi <- readRDS("dsi.rds")
+cal <- dsi %>% mutate(date = as.Date(date)) %>% arrange(date) %>% mutate(td = row_number())
+dr <- dsf %>% mutate(date = as.Date(date), ret = as.numeric(ret)) %>% inner_join(cal, by = "date") %>%
+  mutate(abn = ret - vwretd) %>% filter(!is.na(abn)) %>% select(permno, td, abn)
+
+
+ev_base <- patents_clean %>% filter(!is.na(appldate)) %>%
+  inner_join(ccm_clean, by = join_by(gvkey, grantdate >= linkdt, grantdate <= linkenddt)) %>%
+  filter(grantdate >= as.Date("2011-04-01"), grantdate <= as.Date("2019-12-31"))
+
+make_events <- function(df, datecol, type, n_max = 25000) {
+  ev <- df %>% mutate(ev_date = .data[[datecol]]) %>% filter(ev_date >= as.Date("2011-04-01")) %>%
+    group_by(permno, ev_date) %>% summarise(infl = mean(cite_rank, na.rm = TRUE), .groups = "drop") %>%
+    filter(!is.nan(infl)) %>%
+    mutate(Type = type, Influential = if_else(infl >= 2/3, "Influential", "Other"))
+  ev %>% slice_sample(n = min(n_max, nrow(ev))) %>%
+    left_join(cal %>% select(date, ev_td = td), by = join_by(closest(ev_date <= date))) %>% 
+    select(-date) %>% filter(!is.na(ev_td))
+}
+events <- bind_rows(make_events(ev_base, "grantdate", "Grant date"),
+                    make_events(ev_base, "appldate", "Application date (placebo)")) %>% mutate(eid = row_number())
+
+ev_ret <- events %>% mutate(lo = ev_td - 60, hi = ev_td + 60) %>%
+  inner_join(dr, by = join_by(permno, between(y$td, x$lo, x$hi))) %>% mutate(rel = td - ev_td)
+w1 <- function(x) pmin(pmax(x, quantile(x, .01)), quantile(x, .99))
+ev_car <- ev_ret %>% group_by(eid, Type, Influential, permno, ev_date) %>%
+  summarise(Anticipation = sum(abn[rel >= -60 & rel <= -2]), Reaction = sum(abn[rel >= -1 & rel <= 1]),
+            Drift = sum(abn[rel >= 2 & rel <= 60]), .groups = "drop") %>%
+  mutate(across(c(Anticipation, Reaction, Drift), w1), ev_month = floor_date(ev_date, "month"))
+long <- ev_car %>% pivot_longer(c(Anticipation, Reaction, Drift), names_to = "Window", values_to = "CAR") %>%
+  mutate(Window = factor(Window, levels = c("Anticipation", "Reaction", "Drift")))
+
+# events overlap in calendar time,  cluster by firm and by event month
+cl2 <- function(d, f) { m <- lm(f, data = d); coeftest(m, vcov = vcovCL(m, cluster = d[, c("permno", "ev_month")])) }
+timing <- long %>% group_by(Type, Influential, Window) %>%
+  group_modify(~ { ct <- cl2(.x, CAR ~ 1); tibble(N = nrow(.x), Mean_CAR = ct[1, 1], t_stat = ct[1, 3]) })
+timing %>% kable(booktabs = TRUE, digits = 4, caption = "Event-study CARs (clustered by firm and event month)") %>%
+  kable_styling(latex_options = "hold_position")
+did <- long %>% mutate(infl = Influential == "Influential") %>% group_by(Type, Window) %>%
+  group_modify(~ { ct <- cl2(.x, CAR ~ infl); tibble(Diff = ct["inflTRUE", 1], t_stat = ct["inflTRUE", 3], p_value = ct["inflTRUE", 4]) })
+did %>% kable(booktabs = TRUE, digits = 4, caption = "H2: influential minus other grants (placebo should be near zero)") %>%
+  kable_styling(latex_options = "hold_position")
+
+path <- ev_ret %>% group_by(eid, Type, Influential) %>% arrange(rel, .by_group = TRUE) %>% mutate(cum = cumsum(abn)) %>%
+  ungroup() %>% group_by(Type, Influential, rel) %>% summarise(mean_cum = mean(cum), .groups = "drop")
+ggplot(path, aes(rel, mean_cum, colour = Influential)) + geom_line() + geom_vline(xintercept = 0, linetype = "dashed") +
+  facet_wrap(~ Type) + labs(x = "Trading days relative to event", y = "Cumulative abnormal return") + theme_minimal()
+```
+
+Table 20 shows the average abnormal returns around the patent grant dates and the application dates. For grant dates, influential patents (5,970 events) have an average abnormal return of 0.45% before the grant, -0.01% around the grant and 0.20% after the grant. The t-statistics are 1.08, -0.30 and 0.55. For other patents (18,752 events), the averages are 0.24%, 0.01% and 0.12%, with t-statistics of 0.90, 0.36 and 0.44. All of these t-statistics are well below 2, so none of the averages is statistically different from zero. The stock price therefore does not jump when a patent is granted, and it does not drift upward afterwards in a way that can be told apart from zero.
+
+For the application-date placebo, influential events (4,967 events) have average abnormal returns of 0.44% before, 0.09% around and 0.62% after the event, with t-statistics of 1.01, 1.84 and 1.74. For other events (18,744 events), the averages are 0.36%, 0.02% and 0.42%, with t-statistics of 1.17, 0.51 and 1.32. The t-statistics of 1.84 and 1.74 are the largest in the table, but they are below 2, so they are not significant at the 5% level. Application dates were not public at the time, so the market should not react to them. The fact that returns are as large here as at the grant date suggests that the small positive returns are not caused by the grant itself.
+
+Table 21 compares influential events with other events directly. At the grant date, the difference is 0.21 percentage points before the grant (p = 0.51), -0.02 percentage points around the grant (p = 0.60) and 0.07 percentage points after the grant (p = 0.82). At the application date, the differences are 0.08, 0.07 and 0.20 percentage points, with p-values of 0.79, 0.22 and 0.47. All the differences are small and all p-values are far above 0.05. The market therefore does not treat influential patents differently from other patents, either at the grant date or at the application date. This means that H2, which expected a slow upward drift after influential patents are granted, is not supported.
+
+The graph plots the cumulative abnormal return from 60 trading days before the event to 60 trading days after it, with one panel for grant dates and one for application dates, and separate lines for influential and other events. The influential events rise somewhat more than the other events after day 0 in both panels, but the differences in Table 21 are not significant, so this pattern itself should not be seen as evidence that the market reacts to the grant.
+
+Overall, the three results show no grant-specific reaction and no drift that depends on how influential a patent is.
+
+
+
+# Robustness Tests
+The baseline result is that patent quantity, patent quality and R&D intensity are each positively related to the 12-month CAR. This section checks whether that result survives a different return measure, different subsamples, a different time window, different controls and different definitions of patent quality. The tests use the same firm-clustered regression as the baseline, so the coefficients can be compared directly. The first group of tests uses the 0 to 1 rescaled measures, and the second group uses the within-year z-scores, so a coefficient in the first group is the return difference between the lowest and highest value of a measure, and a coefficient in the second group is the effect of one standard deviation.
+
+## Test 1: return measure, size, industry and period
+
+```{r}
+f_car <- car ~ Qty_Std + Qual_Std + RD_Std + size + bm + roa + lev + factor(fyear)
+f_bhar <- bhar ~ Qty_Std + Qual_Std + RD_Std + size + bm + roa + lev + factor(fyear)
+f_ind <- car ~ Qty_Std + Qual_Std + RD_Std + size + bm + roa + lev + factor(fyear) + factor(sic2)
+
+tests <- list(
+  list(name = "BHAR as return measure", f = f_bhar, d = innov),
+  list(name = "Small firms", f = f_car, d = filter(innov, size <= median(size))),
+  list(name = "Large firms", f = f_car, d = filter(innov, size > median(size))),
+  list(name = "Industry fixed effects", f = f_ind, d = filter(innov, !is.na(sic2))),
+  list(name = "Early years (2011-2014)", f = f_car, d = filter(innov, fyear <= 2014)),
+  list(name = "Late years (2015-2019)", f = f_car, d = filter(innov, fyear >= 2015)))
+
+robust_table <- tibble()
+for (t in tests) {
+  d <- t$d
+  m <- lm(t$f, data = d)
+  ct <- tidy(coeftest(m, vcov = vcovCL(m, cluster = d$gvkey[as.numeric(rownames(model.frame(m)))]))) %>%
+    filter(term %in% c("Qty_Std", "Qual_Std", "RD_Std")) %>%
+    mutate(Test = t$name)
+  robust_table <- bind_rows(robust_table, ct)
+}
+robust_table <- robust_table %>%
+  select(Test, term, estimate, std.error, p.value)
+robust_table %>%
+  kable(booktabs = TRUE, digits = 4, caption = "Robustness tests (firm-clustered standard errors)") %>%
+  kable_styling(latex_options = c("hold_position", "scale_down"))
+```
+
+```{r fig-robust, fig.cap="Innovation coefficients across robustness tests"}
+ggplot(robust_table, aes(Test, estimate, colour = term)) +
+  geom_point(position = position_dodge(width = 0.5)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  coord_flip() +
+  labs(x = NULL, y = "Coefficient", colour = "Dimension")
+```
+This test changes the return measure, the sample or the fixed effects, and keeps the three 0 to 1 measures. Using BHAR instead of CAR gives similar results: quantity is 0.084, quality 0.088 and R&D intensity 0.123, all with p < 0.01. Adding industry fixed effects keeps all three significant (0.050, 0.064 and 0.160), so the result is not driven by which industry a firm is in.
+
+The size split shows who drives each measure. R&D intensity is significant in both groups and is strongest among large firms (0.248, p < 0.001). Quantity is strongest among small firms (0.118, p = 0.003). Quality is only borderline among small firms (0.066, p = 0.052) and is not significant among large firms (0.035, p = 0.151).
+
+The period split shows the main weakness. In 2011 to 2014, quality (0.104, p < 0.001) and R&D intensity (0.227, p < 0.001) are significant and quantity is not (0.039, p = 0.19). In 2015 to 2019, quantity (0.104, p < 0.001) and R&D intensity (0.120, p = 0.04) are significant and quality is not (0.039, p = 0.21). The coefficients are therefore not stable over time, which is not what a persistent mispricing would suggest. Only R&D intensity is significant in both periods.
+
+## Test 2: controls, COVID-19, truncation, ex-ante quality, link quality
+
+```{r}
+zs <- function(x) as.numeric(scale(x))
+if (!"z_qty" %in% names(innov)) {
+  innov <- innov %>% group_by(fyear) %>%
+    mutate(z_qty = zs(x_qty), z_qual = zs(x_qual), z_bqual = zs(x_bqual), z_rd = zs(rd_at),
+           z_rank = zs(cites_rank)) %>% ungroup()
+}
+ctrl    <- "size + bm + roa + lev + acc + rd_missing"
+f_main2 <- as.formula(paste("car ~ z_qty + z_qual + z_rd +", ctrl, "+ factor(fyear)"))
+
+sc <- function(d) d %>% group_by(fyear) %>% mutate(z_qty = zs(x_qty), z_qual = zs(x_qual), z_rd = zs(rd_at)) %>% ungroup()
+f_noacc <- car ~ z_qty + z_qual + z_rd + size + bm + roa + lev + rd_missing + factor(fyear)
+f_bq    <- as.formula(paste("car ~ z_qty + z_bqual + z_rd +", ctrl, "+ factor(fyear)"))   # ex-ante quality
+f_rank  <- as.formula(paste("car ~ z_qty + z_rank + z_rd +", ctrl, "+ factor(fyear)"))
+tests2 <- list(
+  list("Baseline + accruals + R&D controls", f_main2, innov),
+  list("Without accruals", f_noacc, innov),
+  list("Pre-COVID return windows", f_main2, sc(filter(innov, pre_covid))),
+  list("High-confidence links (score >= median)", f_main2, sc(filter(innov, link_score >= median(link_score, na.rm = TRUE)))),
+  list("Truncation: citation rank", f_rank, innov),
+  list("Truncation: fiscal years <= 2015", f_main2, sc(filter(innov, fyear <= 2015))),
+  list("Ex-ante quality: backward citations", f_bq, innov),
+  list("Positive R&D only", f_main2, sc(filter(innov, !rd_missing, rd_at > 0))))
+robust2 <- map_dfr(tests2, function(t) { d <- t[[3]]; m <- lm(t[[2]], data = d)
+  tidy(coeftest(m, vcov = vcovCL(m, cluster = d$gvkey[as.numeric(rownames(model.frame(m)))]))) %>%
+    filter(term %in% c("z_qty", "z_qual", "z_rank", "z_bqual", "z_rd")) %>% mutate(Test = t[[1]], N = nobs(m)) })
+robust2 %>% select(Test, N, term, estimate, std.error, p.value) %>%
+  kable(booktabs = TRUE, digits = 4, caption = "Supplementary robustness") %>%
+  kable_styling(latex_options = c("hold_position", "scale_down"))
+```
+
+This test uses within-year z-scores, so a coefficient is the effect of one standard deviation. The baseline gives 0.0151 for quantity, 0.0144 for quality and 0.0317 for R&D intensity.
+
+**Without accruals**: the estimates barely change (0.0159, 0.0146 and 0.0291), so accruals do not drive the result.
+
+**Pre-COVID windows**: with 10,541 firm-years whose windows end before 2020, the quantity coefficient falls to 0.0041 (p = 0.56). Quality (0.0164) and R&D intensity (0.0408) remain significant. The quantity effect is therefore linked to the pandemic years, when patent-intensive firms mostly in technology and healthcare outperformed.
+
+**Citation truncation**: with fiscal years up to 2015, when citations are least truncated, quality stays significant (0.0167, p = 0.002) and R&D intensity gets stronger (0.0511). Using the within-year citation rank also gives a significant coefficient (0.0110, p = 0.017). Truncation alone does not explain the quality result.
+
+**Ex-ante quality**: replacing forward citations with backward citations, which are known at grant, makes the quality coefficient 0.0006 (p = 0.90). Quantity (0.0193) and R&D intensity (0.0321) stay significant. The quality result therefore depends on information that investors did not have at the time, and it shows which firms later succeeded rather than evidence of mispricing.
+
+**High-confidence links**: with 6,700 firm-years above the median link score, quantity (0.0235, p = 0.005) and R&D intensity (0.0239, p = 0.044) stay significant and quality does not (0.0084, p = 0.11). The median is an arbitrary cutoff.
+
+**Positive R&D only**: with 10,019 firm-years that report R&D, quantity (0.0165), quality (0.0188) and R&D intensity (0.0359) are all significant and close to the baseline. The result is not caused by setting missing R&D to zero.
+
+## Test 3: where is the effect strongest (H3)
+
+```{r}
+innov <- innov %>% group_by(fyear) %>%
+  mutate(Small = size <= median(size), HighRD = !rd_missing & rd_at > median(rd_at[!rd_missing], na.rm = TRUE),
+         LowConf = link_score < median(link_score, na.rm = TRUE)) %>% ungroup()
+m_h3 <- lm(as.formula(paste("car ~ z_qual * Small + z_qual * HighRD + z_qual * LowConf + z_qty + z_rd +", ctrl, "+ factor(fyear)")), data = innov)
+tidy(coeftest(m_h3, vcov = vcovCL(m_h3, cluster = innov$gvkey[as.numeric(rownames(model.frame(m_h3)))]))) %>% filter(str_detect(term, "z_qual")) %>%
+  kable(booktabs = TRUE, digits = 4, caption = "H3: quality interacted with Small, HighRD, LowConf") %>% kable_styling(latex_options = "hold_position")
+cells <- bind_rows(
+  innov %>% mutate(Cell = paste(if_else(Small, "Small", "Large"), "/", if_else(HighRD, "High R&D", "Low or missing R&D"))),
+  innov %>% mutate(Cell = if_else(LowConf, "Low-confidence link", "High-confidence link")))
+cell_res <- cells %>% group_by(Cell) %>% group_modify(~ {
+  m <- lm(as.formula(paste("car ~ z_qual + z_qty +", ctrl, "+ factor(fyear)")), data = .x)
+  ct <- coeftest(m, vcov = vcovCL(m, cluster = .x$gvkey[as.numeric(rownames(model.frame(m)))])); tibble(N = nrow(.x), Quality_coef = ct["z_qual", 1], t_stat = ct["z_qual", 3]) })
+cell_res %>% kable(booktabs = TRUE, digits = 4, caption = "Quality coefficient by subsample") %>% kable_styling(latex_options = "hold_position")
+```
+H3 expects the effect to be strongest for small, R&D-heavy firms and weakest when the patent-firm link is unreliable. In the interaction model, quality interacted with high R&D is positive and significant (0.0230, p = 0.015). The interactions with small size (0.0031, p = 0.72) and with low link confidence (-0.0019, p = 0.83) are not.
+
+The subsample results agree. The quality coefficient is clearly positive only for small firms with high R&D (0.0281, t = 2.66). It is positive but not significant for large firms with high R&D (0.0132, t = 1.11), and it is close to zero for firms with low or missing R&D (0.0032 for large and -0.0031 for small). Quality is stronger in the low-confidence link group (0.0183, t = 2.46) than in the high-confidence group (0.0093, t = 1.67), the opposite of what H3 expected. H3 is therefore only partly supported: the relation is concentrated among R&D-intensive firms, and not especially among small firms or reliable links.
+
+
+All in all, the positive relation between innovation and returns is only partly robust. R&D intensity is the only measure that survives every test, including BHAR, industry effects, both periods, pre-COVID windows and the ex-ante quality check. Patent quantity depends on the COVID years and on the late period, and patent quality depends on forward citations that investors could not observe at the time. The effect is concentrated among R&D-intensive firms. Since the coefficients change across periods and the quality result uses hindsight, the evidence points to predictive association and not to a stable mispricing.
+
+
+
+```{r, include=FALSE}
+
+# Save data for poster
+strongest <- regression_results %>%
+  filter(Metric == "12-month CAR") %>%
+  slice_max(abs(t_stat), n = 1)
+
+if (strongest$Significant == "Yes") {
+  key_insight <- paste0(strongest$Dimension, " is the dimension most related to future abnormal returns (coefficient = ",
+                        round(strongest$Coefficient, 3), ", p = ", round(strongest$p_value, 3), ")")
+} else {
+  key_insight <- "None of the three innovation dimensions significantly predicts 12-month abnormal returns"
+}
+
+saveRDS(list(n_final = n_final, n_innov = n_innov, n_firms = n_distinct(panel$gvkey),
+             regression_results = regression_results, group_stats = group_stats,
+             key_insight = key_insight, mispricing_text = mispricing_text,
+             h1_test = h1_test, fm_coefs = fm_coefs, timing = timing, did = did,
+             robust2 = robust2, cell_res = cell_res, audit_pat = audit_pat),
+        "poster_inputs.rds")
+```
+
+
+# Discussion and Research Limitations
+
+## Discussion on the Results
+
+Overall, innovative companies do tend to outperform the broader stock market. Innovation, measured by R&D intensity, patent quantity and backward patent quality, is positively associated with future adjusted returns in the regressions model. R&D intensity is the most reliable dimension since it holds up across different time periods including that before the COVID-19 pandemic and delivers the largest per-standard-deviation financial impact. Patent quantity only successfully predicted higher returns during COVID and the later period. Quality measured by citations is significant but it is measured by hindsight, and an ex-ante substitute shows an absence of the association with higher returns.
+
+We do not find that quality beats quantity (H1), nor that the market reacts immediately to or drifts after influential grants (H2), and the placebo suggests that any stock patterns observed around patent grant dates were not actually caused by the patents themselves but were caused by the types of companies being selected and studied. When analyzing the data year by year using regressions rather than lumping all years together, the link between innovation and stock returns became much weaker.
+
+There are two possible explanations.
+First is investor's **mispricing**. Investors systematically undervalue innovation at first and are slow to recognize its true value, as in Eberhart et al. (2004) and Cohen et al. (2013). Hence, as the market gradually figures it out over the period, the stock price slowly climbs.
+Another is **unmodelled risk and bad benchmark**. Innovative patent-heavy companies tend to be smaller and unprofitable. Comparing these companies to a standard market index, which is dominated by massive and established firms, is an poor benchmark approach. The "extra profit from innovation" observed might be a normal reward for taking on the higher risk of investing in small non-profitable companies, especially during the 2019–2020 COVID period. Therefore, the timing evidence may not favour the mispricing theory.
+
+## Limitations
+This study mainly has three types of notable limitations.
+
+i. **Measurement of innovation and returns**
+Forward citations are counted to the end of 2019, so analysis on quality uses future information. Late grants near 2019 have not had enough time to accumulate citations and are truncated, given that 91% of 2019 grants have no citations. Moreover, abnormal returns are measured against the value-weighted market only, with no size, value or momentum adjustment. Furthermore, CAR sums up monthly returns without adjusting for missing months observed in some windows, and it omit "delisting returns" of the companies which go bankrupt or are bought out, skewing the averages. The "innovation index" averages metrics are already heavily overlapping. Data groupings (tertiles in Table 18) are lumped together across all years rather than ranked year-by-year, which could accidentally capture market trends rather than company performance. Extreme outliers in accounting data (accruals) are not trimmed, missing R&D spending is simply assumed to be zero, and the threshold for matching patents to companies is set at an arbitrary median cutoff.
+
+ii. **Sample and design**
+Merging different financial and patent databases caused a lot of data to drop out—only 58.7% of patents matched company accounting data, and only 59% of those matched stock market data. The return windows for 2018 and 2019 extend into 2020, meaning that the stock returns are heavily impacted by the COVID-19 market crash and subsequent rebound, which we try to address with a pre-COVID test. This study uses a random sample of at most 25,000 firm-grant dates per event type, so events of the same firm can overlap in time, and the application-date placebo test only covers applications that were eventually granted.
+
+iii. **Inference and interpretation**
+This study only spans nine years. However, statistically, nine-year-period is too short to properly adjust standard errors for market-wide shocks happening in a given year. We use an alternative method of regressions to compensate, though it still suffers from having too few periods. Finally, this findings only show predictive associations (e.g., high innovation tends to be followed by certain returns) but there is no evidence confirming the mispricing theory.
+
+
+# Conclusion
+
+We asked whether firms with more patent count or more influential patents earn higher future abnormal returns, and when the market incorporates patent information. Using 38,210 firm-years from 2011 to 2019, we find that R&D intensity, patent quantity and patent quality are each positively associated with nhigher stock returns the next year after controls, by about 1.4 to 3.2 percentage points per standard deviation. However, such relation is not stable. The quantity effect disappears before COVID-19 and only quality and R&D survive in year-by-year regressions. Beside, quality does not outperform quantity and an ex-ante quality proxy no longer gives positive effect, so the quality result reflects information that was not available at the time. Around grant dates we find no reaction or drift that differs between influential and other grants, and the application-date placebo also shows a similar pattern.
+
+For investors, a stock-picking strategy based on patent counts or patent grants would have delivered little reliable abnormal return. A company's R&D spending (R&D intensity) is a much better indicator.
+For managers and regulators, the absence of a grant-date reaction suggests that companies shouldn't focus heavily on announcing patent grants. Instead, transparent reporting on R&D budgets and the quality better reflect the companies' true value.
+For researchers, future studies should focus on a longer timeline, stricter benchmarks adjusting for company size and value and should measure patent quality using real-time data, and weight portfolios by company size.
+
+
+
+# How R Was Used
+
+| Task | R tools |
+|---|---|
+| WRDS access and extraction | `DBI`, `RPostgres`, `dbplyr`; extracts saved as `.rds` |
+| Cleaning and merging by `gvkey` and `permno` with date-valid links | `dplyr`, `tidyr`, `stringr`, `lubridate`, non-equi `join_by()` |
+| Returns, windows and event time | `group_by`/`summarise`, `findInterval`, inequality joins |
+| Regressions and inference | `lm`, `lmtest::coeftest`, `sandwich::vcovCL` (clustered errors), Fama--MacBeth by `group_modify` |
+| Tables and figures | `knitr::kable`, `kableExtra`, `ggplot2` |
+| Reproducibility | one `.Rmd` file; downloads run once with `eval=FALSE` |
+
+
+# References
+
+Cohen, L., Diether, K., & Malloy, C. (2013). Misvaluing innovation. Review of Financial Studies, 26(3), 635–666. https://doi.org/10.1093/rfs/hhs183
+
+Center for Research in Security Prices. (2026). CRSP US stock database: Monthly stock and index files; CRSP/Compustat Merged [Data set]. University of Chicago Booth School of Business. Accessed through Wharton Research Data Services. https://wrds-www.wharton.upenn.edu/
+
+Chan, L. K. C., Lakonishok, J., & Sougiannis, T. (2001). The stock market valuation of research and development expenditures. Journal of Finance, 56(6), 2431–2456. https://doi.org/10.1111/0022-1082.00411
+
+Eberhart, A. C., Maxwell, W. F., & Siddique, A. R. (2004). An examination of long-term abnormal stock returns and operating performance following R&D increases. Journal of Finance, 59(2), 623–650. https://doi.org/10.1111/j.1540-6261.2004.00644.x
+
+Fama, E. F., & French, K. R. (1993). Common risk factors in the returns on stocks and bonds. Journal of Financial Economics, 33(1), 3–56. https://doi.org/10.1016/0304-405X(93)90023-5
+
+Fama, E. F., & MacBeth, J. D. (1973). Risk, return, and equilibrium: Empirical tests. Journal of Political Economy, 81(3), 607–636. https://doi.org/10.1086/260061
+
+Hall, B. H., Jaffe, A. B., & Trajtenberg, M. (2005). Market value and patent citations. RAND Journal of Economics, 36(1), 16–38. https://doi.org/10.2307/1593752
+
+Hirshleifer, D., Hsu, P.-H., & Li, D. (2013). Innovative efficiency and stock returns. Journal of Financial Economics, 107(3), 632–654. https://doi.org/10.1016/j.jfineco.2012.09.011
+
+Kogan, L., Papanikolaou, D., Seru, A., & Stoffman, N. (2017). Technological innovation, resource allocation, and growth. Quarterly Journal of Economics, 132(2), 665–712. https://doi.org/10.1093/qje/qjw040
+
+Lev, B., & Sougiannis, T. (1996). The capitalization, amortization, and value-relevance of R&D. Journal of Accounting and Economics, 21(1), 107–138. https://doi.org/10.1016/0165-4101(95)00410-6
+
+S&P Global. (2026). Compustat North America: Fundamentals Annual [Data set]. Wharton Research Data Services. https://wrds-www.wharton.upenn.edu/
+
+Sloan, R. G. (1996). Do stock prices fully reflect information in accruals and cash flows about future earnings? The Accounting Review, 71(3), 289–315. https://doi.org/10.2307/248290
+
+Wharton Research Data Services. (2026). WRDS US patents (wrdsapps_patents) [Data set]. University of Pennsylvania. 
+https://wrds-www.wharton.upenn.edu/pages/analytics/wrds-us-patents/
+
+
+
+
+# Appendix
+## A. Session information
+```{r session}
+# Session details are omitted from this public copy.
+```

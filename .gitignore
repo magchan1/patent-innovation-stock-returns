@@ -1,0 +1,10 @@
+*.rds
+*.RDS
+*.RData
+*.csv
+*.parquet
+.Renviron
+.Rhistory
+.Rproj.user/
+results/
+*_cache/
